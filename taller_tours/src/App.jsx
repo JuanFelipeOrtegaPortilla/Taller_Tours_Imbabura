@@ -20,6 +20,7 @@ function App() {
             <Route path="/" element={<Inicio />} />
             <Route path="/tours" element={<Tours />} />
             <Route path="/tour/:id" element={<DetalleTour />} />
+            <Route path="/tours/:id" element={<DetalleTour />} />
             <Route path="/reserva" element={<Reserva />} />
             <Route path="/reserva/:id" element={<Reserva />} />
             <Route path="nuevo" element={<RegistrarTour />} />
