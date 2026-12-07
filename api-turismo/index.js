@@ -21,6 +21,27 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
     }
 });
 
+async function validarSesion(req) {
+    const autorizacion = req.headers.authorization || "";
+    const token = autorizacion.startsWith("Bearer ")
+        ? autorizacion.slice("Bearer ".length)
+        : "";
+
+    if (!token) return null;
+
+    const { data, error } = await supabase.auth.getUser(token);
+    return error ? null : data.user;
+}
+
+function fechaLocalImbabura() {
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Guayaquil",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(new Date());
+}
+
 app.use(cors());
 app.use(express.json());
 const carpetaImagenes = fileURLToPath(new URL("./img/", import.meta.url));
@@ -359,7 +380,62 @@ app.get("/tours-supabase/:id", (req, res) => {
         });
 });
 
+app.get("/reservas-supabase", async (req, res) => {
+    const usuario = await validarSesion(req);
+
+    if (!usuario) {
+        return res.status(401).json({ mensaje: "Inicia sesión para consultar tus reservas." });
+    }
+
+    const esPersonal = usuario.app_metadata?.rol === "personal";
+    let consulta = supabase
+        .from("reservas")
+        .select("*")
+        .eq("estado", "confirmada")
+        .gte("fecha", fechaLocalImbabura())
+        .order("fecha", { ascending: true });
+
+    if (!esPersonal) {
+        consulta = consulta.eq("usuario_id", usuario.id);
+    }
+
+    const { data: reservasActivas, error } = await consulta;
+
+    if (error) {
+        console.error("Error al consultar reservas:", error.message);
+        return res.status(500).json({ mensaje: "No se pudieron consultar las reservas." });
+    }
+
+    const idsTours = [...new Set(reservasActivas.map((reserva) => reserva.tourId))];
+    let toursPorId = new Map();
+
+    if (idsTours.length > 0) {
+        const { data: toursRelacionados, error: errorTours } = await supabase
+            .from("tours")
+            .select("id, nombre, canton")
+            .in("id", idsTours);
+
+        if (errorTours) {
+            console.error("Error al consultar los tours de las reservas:", errorTours.message);
+            return res.status(500).json({ mensaje: "No se pudieron cargar los tours de las reservas." });
+        }
+
+        toursPorId = new Map(toursRelacionados.map((tour) => [tour.id, tour]));
+    }
+
+    return res.json(reservasActivas.map((reserva) => ({
+        ...reserva,
+        tour: toursPorId.get(reserva.tourId) || null
+    })));
+});
+
 app.post("/reservas-supabase", async (req, res) => {
+    const usuario = await validarSesion(req);
+
+    if (!usuario) {
+        return res.status(401).json({ mensaje: "Inicia sesión para crear una reserva." });
+    }
+
     const { tourId, nombre, correo, fecha, personas } = req.body || {};
 
     if (
@@ -382,9 +458,10 @@ app.post("/reservas-supabase", async (req, res) => {
     const { data, error } = await supabase.rpc("crear_reserva", {
         p_tour_id: tourId,
         p_nombre: nombre.trim(),
-        p_correo: correo.trim(),
+        p_correo: usuario.email || correo.trim(),
         p_fecha: fecha,
-        p_personas: personas
+        p_personas: personas,
+        p_usuario_id: usuario.id
     });
 
     if (error?.code === "P1001") {
@@ -403,6 +480,37 @@ app.post("/reservas-supabase", async (req, res) => {
     }
 
     return res.status(201).json(data);
+});
+
+app.post("/reservas-supabase/:id/cancelar", async (req, res) => {
+    const usuario = await validarSesion(req);
+
+    if (!usuario) {
+        return res.status(401).json({ mensaje: "Inicia sesión para cancelar una reserva." });
+    }
+
+    const reservaId = Number(req.params.id);
+    if (!Number.isInteger(reservaId) || reservaId < 1) {
+        return res.status(400).json({ mensaje: "El número de reserva no es válido." });
+    }
+
+    const { data, error } = await supabase.rpc("cancelar_reserva", {
+        p_reserva_id: reservaId,
+        p_usuario_id: usuario.id,
+        p_es_personal: usuario.app_metadata?.rol === "personal"
+    });
+
+    if (error?.code === "P1004") return res.status(404).json({ mensaje: error.message });
+    if (error?.code === "P1005") return res.status(403).json({ mensaje: error.message });
+    if (error?.code === "P1006") return res.status(409).json({ mensaje: error.message });
+    if (error?.code === "P1007") return res.status(400).json({ mensaje: error.message });
+
+    if (error) {
+        console.error("Error al cancelar la reserva:", error.message);
+        return res.status(500).json({ mensaje: "No se pudo cancelar la reserva." });
+    }
+
+    return res.json(data);
 });
 
 

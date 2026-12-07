@@ -17,6 +17,7 @@ import RegistrarTour from "./pages/registrarTour";
 import ResumenReserva from "./pages/resumenReserva";
 import NoEncontrada from "./pages/noEncontrada";
 import Login from "./pages/login";
+import Reservas from "./pages/reservas";
 import { supabase } from "./supabase.js";
 
 function RequiereSesion({ session, soloPersonal = false }) {
@@ -77,6 +78,7 @@ function App() {
               <Route path="/reserva" element={<Reserva />} />
               <Route path="/reserva/:id" element={<Reserva />} />
               <Route path="/resumenReserva" element={<ResumenReserva />} />
+              <Route path="/reservas" element={<Reservas />} />
             </Route>
 
             <Route element={<RequiereSesion session={session} soloPersonal />}>

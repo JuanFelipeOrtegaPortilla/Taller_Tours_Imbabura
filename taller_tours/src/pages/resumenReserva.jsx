@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Mensaje from "../components/Mensaje";
+import { API_URL, supabase } from "../supabase.js";
 
 function formatearPrecio(valor) {
     return "$" + valor.toFixed(2).replace(".", ",");
@@ -38,36 +39,44 @@ function ResumenReserva() {
         setEnviando(true);
         setError("");
 
-        fetch("http://localhost:3000/reservas-supabase", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                tourId: reserva.tourId,
-                nombre: reserva.nombre,
-                correo: reserva.correo,
-                fecha: reserva.fecha,
-                personas: reserva.personas
-            })
-        })
-            .then((respuesta) => {
-                return respuesta.json().then((datos) => {
-                    if (!respuesta.ok) {
-                        throw new Error(datos.mensaje || "No se pudo confirmar la reserva.");
-                    }
+        (async () => {
+            try {
+                const { data: { session }, error: errorSesion } = await supabase.auth.getSession();
+                if (errorSesion || !session) {
+                    throw new Error("Tu sesión expiró. Inicia sesión nuevamente.");
+                }
 
-                    setReservaConfirmada(datos);
+                const respuesta = await fetch(`${API_URL}/reservas-supabase`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${session.access_token}`
+                    },
+                    body: JSON.stringify({
+                        tourId: reserva.tourId,
+                        nombre: reserva.nombre,
+                        correo: reserva.correo,
+                        fecha: reserva.fecha,
+                        personas: reserva.personas
+                    })
                 });
-            })
-            .catch((fallo) => {
+                const datos = await respuesta.json();
+
+                if (!respuesta.ok) {
+                    throw new Error(datos.mensaje || "No se pudo confirmar la reserva.");
+                }
+
+                setReservaConfirmada(datos);
+            } catch (fallo) {
                 setError(
                     fallo instanceof TypeError
                         ? "No se pudo conectar con la API. Comprueba que Express esté corriendo en el puerto 3000."
                         : fallo.message
                 );
-            })
-            .finally(() => {
+            } finally {
                 setEnviando(false);
-            });
+            }
+        })();
     }
 
     return (

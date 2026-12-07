@@ -49,6 +49,8 @@ function Encabezado({ titulo, session }) {
 
           {esPersonal && <NavLink to="/nuevo">Registrar tour</NavLink>}
 
+          {session && <NavLink to="/reservas">Reservas</NavLink>}
+
           {session ? (
             <button
               type="button"
